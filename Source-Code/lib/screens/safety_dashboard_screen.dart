@@ -15,6 +15,7 @@ class SafetyDashboardScreen extends StatefulWidget {
     required this.profile,
     required this.vehicle,
     required this.onSignOut,
+    this.onOpenCamera,
     this.onOpenProfile,
     this.onOpenVehicle,
   });
@@ -22,6 +23,7 @@ class SafetyDashboardScreen extends StatefulWidget {
   final DriverProfile profile;
   final VehicleInfo vehicle;
   final VoidCallback onSignOut;
+  final VoidCallback? onOpenCamera;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenVehicle;
 
@@ -185,6 +187,7 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
                         onStart: () => _setStatus(DrivingStatus.active),
                         onPause: () => _setStatus(DrivingStatus.paused),
                         onStop: () => _setStatus(DrivingStatus.standby),
+                        onOpenCamera: widget.onOpenCamera,
                       ),
                       const SizedBox(height: 22),
 
@@ -308,12 +311,14 @@ class _DrivingStatusCard extends StatelessWidget {
     required this.onStart,
     required this.onPause,
     required this.onStop,
+    this.onOpenCamera,
   });
 
   final DrivingStatus status;
   final VoidCallback onStart;
   final VoidCallback onPause;
   final VoidCallback onStop;
+  final VoidCallback? onOpenCamera;
 
   @override
   Widget build(BuildContext context) {
@@ -545,6 +550,23 @@ class _DrivingStatusCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                  if (onOpenCamera != null) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton.icon(
+                        onPressed: onOpenCamera,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF99F6E4),
+                        ),
+                        icon: const Icon(Icons.videocam_outlined, size: 18),
+                        label: const Text(
+                          'Open Lane Camera',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

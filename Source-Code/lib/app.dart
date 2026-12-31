@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'models/driver_profile.dart';
 import 'models/vehicle_info.dart';
 import 'screens/driver_profile_screen.dart';
+import 'screens/lane_camera_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/safety_dashboard_screen.dart';
@@ -154,8 +155,12 @@ class _LanelessHomeShell extends StatelessWidget {
             profile: profile,
             vehicle: vehicle,
             onSignOut: onSignOut,
-            onOpenProfile: () => onTabSelected(1),
-            onOpenVehicle: () => onTabSelected(2),
+            onOpenCamera: () => onTabSelected(1),
+            onOpenProfile: () => onTabSelected(2),
+            onOpenVehicle: () => onTabSelected(3),
+          ),
+          LaneCameraScreen(
+            isActive: selectedIndex == 1,
           ),
           DriverProfileScreen(
             profile: profile,
@@ -177,6 +182,11 @@ class _LanelessHomeShell extends StatelessWidget {
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard_rounded),
             label: 'Dashboard',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.videocam_outlined),
+            selectedIcon: Icon(Icons.videocam_rounded),
+            label: 'Camera',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),

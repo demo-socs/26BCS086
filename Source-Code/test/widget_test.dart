@@ -144,4 +144,48 @@ void main() {
     expect(find.text('Jordan Lee'), findsOneWidget);
     expect(find.text('Compliance & Safety'), findsOneWidget);
   });
+
+  testWidgets('Lane camera HUD detects simulated left and right lane drift',
+      (tester) async {
+    await tester.pumpWidget(const LanelessApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Continue as guest'));
+    await tester.tap(find.text('Continue as guest'));
+    await tester.pumpAndSettle();
+
+    // Open Camera tab and use fixed pump durations while live feed runs.
+    await tester.tap(find.text('Camera'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Lane Camera'), findsOneWidget);
+    expect(find.text('SIMULATED FEED'), findsOneWidget);
+
+    // Switch to Drift Left mode and verify warning banner & session log.
+    await tester.ensureVisible(find.text('Drift Left'));
+    await tester.tap(find.text('Drift Left'));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('DRIFT LEFT'), findsOneWidget);
+    expect(find.text('Left lane drift detected'), findsWidgets);
+
+    // Switch to Drift Right mode and verify right drift warning.
+    await tester.ensureVisible(find.text('Drift Right'));
+    await tester.tap(find.text('Drift Right'));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('DRIFT RIGHT'), findsOneWidget);
+    expect(find.text('Right lane drift detected'), findsWidgets);
+
+    // Pause detection and verify status updates.
+    await tester.ensureVisible(find.text('Pause Detection'));
+    await tester.tap(find.text('Pause Detection'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PAUSED'), findsOneWidget);
+    expect(find.text('Resume Detection'), findsOneWidget);
+  });
 }
