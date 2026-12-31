@@ -54,7 +54,7 @@ void main() {
     expect(find.text('Safe Trips'), findsOneWidget);
   });
 
-  testWidgets('Registration form populates and opens driver profile',
+  testWidgets('Registration form populates profile and vehicle owner',
       (tester) async {
     await tester.pumpWidget(const LanelessApp());
     await tester.pumpAndSettle();
@@ -108,5 +108,17 @@ void main() {
     expect(find.text('Jordan Lee'), findsOneWidget);
     expect(find.text('jordan@laneless.app'), findsOneWidget);
     expect(find.text('+1 555 010 2030'), findsOneWidget);
+
+    // Switch to Vehicle tab and verify vehicle name, model, and registration.
+    await tester.tap(find.text('Vehicle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Vehicle Info'), findsOneWidget);
+    expect(find.text('Trailblazer SUV'), findsWidgets);
+    expect(find.text('Toyota Hyryder V Hybrid • 2024'), findsOneWidget);
+    expect(find.text('KA-03-MN-4821'), findsWidgets);
+    expect(find.text('Registration Details'), findsOneWidget);
+    expect(find.text('Jordan Lee'), findsOneWidget);
+    expect(find.text('Compliance & Safety'), findsOneWidget);
   });
 }

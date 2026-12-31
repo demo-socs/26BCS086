@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'models/driver_profile.dart';
+import 'models/vehicle_info.dart';
 import 'screens/driver_profile_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
+import 'screens/vehicle_info_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
 
-enum _AppStage { welcome, login, register, profile }
+enum _AppStage { welcome, login, register, home }
 
 class LanelessApp extends StatefulWidget {
   const LanelessApp({super.key});
@@ -18,7 +20,9 @@ class LanelessApp extends StatefulWidget {
 
 class _LanelessAppState extends State<LanelessApp> {
   _AppStage _stage = _AppStage.welcome;
+  int _selectedTabIndex = 0;
   DriverProfile? _profile;
+  VehicleInfo? _vehicle;
 
   void _openLogin() {
     setState(() => _stage = _AppStage.login);
@@ -31,30 +35,46 @@ class _LanelessAppState extends State<LanelessApp> {
   void _openWelcome() {
     setState(() {
       _stage = _AppStage.welcome;
+      _selectedTabIndex = 0;
       _profile = null;
+      _vehicle = null;
     });
   }
 
   void _completeLogin(String userLabel) {
     final isEmail = userLabel.contains('@');
+    final profile = DriverProfile.sample(
+      fullName: isEmail ? null : userLabel,
+      email: isEmail ? userLabel : null,
+    );
     setState(() {
-      _profile = DriverProfile.sample(
-        fullName: isEmail ? null : userLabel,
-        email: isEmail ? userLabel : null,
-      );
-      _stage = _AppStage.profile;
+      _profile = profile;
+      _vehicle = VehicleInfo.sample(ownerName: profile.fullName);
+      _selectedTabIndex = 0;
+      _stage = _AppStage.home;
     });
   }
 
   void _completeRegistration(DriverProfile profile) {
     setState(() {
       _profile = profile;
-      _stage = _AppStage.profile;
+      _vehicle = VehicleInfo.sample(ownerName: profile.fullName);
+      _selectedTabIndex = 0;
+      _stage = _AppStage.home;
     });
   }
 
   void _updateProfile(DriverProfile updated) {
-    setState(() => _profile = updated);
+    setState(() {
+      _profile = updated;
+      if (_vehicle != null) {
+        _vehicle = _vehicle!.copyWith(ownerName: updated.fullName);
+      }
+    });
+  }
+
+  void _updateVehicle(VehicleInfo updated) {
+    setState(() => _vehicle = updated);
   }
 
   @override
@@ -76,11 +96,16 @@ class _LanelessAppState extends State<LanelessApp> {
           onSignIn: _openLogin,
           onRegisterSuccess: _completeRegistration,
         ),
-      _AppStage.profile => DriverProfileScreen(
-          key: const ValueKey('profile'),
+      _AppStage.home => _LanelessHomeShell(
+          key: const ValueKey('home'),
+          selectedIndex: _selectedTabIndex,
+          onTabSelected: (index) => setState(() => _selectedTabIndex = index),
           profile: _profile ?? DriverProfile.sample(),
-          onSignOut: _openLogin,
+          vehicle: _vehicle ??
+              VehicleInfo.sample(ownerName: _profile?.fullName),
           onProfileUpdated: _updateProfile,
+          onVehicleUpdated: _updateVehicle,
+          onSignOut: _openLogin,
         ),
     };
 
@@ -93,6 +118,64 @@ class _LanelessAppState extends State<LanelessApp> {
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 350),
         child: screen,
+      ),
+    );
+  }
+}
+
+class _LanelessHomeShell extends StatelessWidget {
+  const _LanelessHomeShell({
+    super.key,
+    required this.selectedIndex,
+    required this.onTabSelected,
+    required this.profile,
+    required this.vehicle,
+    required this.onProfileUpdated,
+    required this.onVehicleUpdated,
+    required this.onSignOut,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onTabSelected;
+  final DriverProfile profile;
+  final VehicleInfo vehicle;
+  final ValueChanged<DriverProfile> onProfileUpdated;
+  final ValueChanged<VehicleInfo> onVehicleUpdated;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(
+        index: selectedIndex,
+        children: [
+          DriverProfileScreen(
+            profile: profile,
+            onSignOut: onSignOut,
+            onProfileUpdated: onProfileUpdated,
+          ),
+          VehicleInfoScreen(
+            vehicle: vehicle,
+            onSignOut: onSignOut,
+            onVehicleUpdated: onVehicleUpdated,
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: onTabSelected,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profile',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.directions_car_outlined),
+            selectedIcon: Icon(Icons.directions_car_rounded),
+            label: 'Vehicle',
+          ),
+        ],
       ),
     );
   }
