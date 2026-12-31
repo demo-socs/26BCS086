@@ -245,4 +245,31 @@ void main() {
     expect(find.text('Test Lane'), findsOneWidget);
     expect(find.text('Test Gap'), findsOneWidget);
   });
+
+  testWidgets('Current Driving Info displays lane status and safety notifications',
+      (tester) async {
+    await tester.pumpWidget(const LanelessApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Continue as guest'));
+    await tester.tap(find.text('Continue as guest'));
+    await tester.pumpAndSettle();
+
+    // Open Current Driving Info from the Dashboard summary strip.
+    await tester.ensureVisible(find.text('Current Driving Info'));
+    await tester.tap(find.text('Current Driving Info'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Driving Info'), findsOneWidget);
+    expect(find.text('Lane Status'), findsOneWidget);
+    expect(find.text('Safety Notifications'), findsOneWidget);
+    expect(find.text('FOLLOWING GAP'), findsOneWidget);
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Lane'), findsOneWidget);
+    expect(find.text('Gap'), findsWidgets);
+    expect(find.text('Voice'), findsWidgets);
+  });
 }

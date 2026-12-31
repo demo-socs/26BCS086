@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'models/dashboard_summary.dart';
 import 'models/driver_profile.dart';
+import 'models/safety_notification.dart';
 import 'models/vehicle_info.dart';
+import 'screens/current_driving_info_screen.dart';
 import 'screens/driver_profile_screen.dart';
 import 'screens/following_distance_screen.dart';
 import 'screens/lane_camera_screen.dart';
@@ -222,6 +224,15 @@ class _LanelessHomeShell extends StatelessWidget {
                 ),
               );
           final liveAlerts = [...gapAlerts, ...laneAlerts];
+          final notifications = buildSafetyNotifications(
+            alertSystem: alertSystem,
+            distanceMonitor: distanceMonitor,
+            voiceAlerts: voiceAlerts,
+          );
+          final laneStatusLabel =
+              alertSystem.currentLevel == DriftWarningLevel.safe
+                  ? 'IN LANE'
+                  : '${alertSystem.currentLevel.badgeLabel} ${alertSystem.currentDirection.shortLabel}';
           final activeVoiceAlert = voiceAlerts.activeSpokenAlert;
 
           return Stack(
@@ -233,8 +244,26 @@ class _LanelessHomeShell extends StatelessWidget {
                     profile: profile,
                     vehicle: vehicle,
                     liveAlerts: liveAlerts,
+                    speedKmh: distanceMonitor.speedKmh,
+                    laneStatusLabel: laneStatusLabel,
+                    gapStatusLabel: distanceMonitor.safetyLevel.badgeLabel,
+                    notificationCount: notifications.length,
                     onSignOut: onSignOut,
                     onOpenCamera: () => onTabSelected(1),
+                    onOpenDrivingInfo: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CurrentDrivingInfoScreen(
+                            vehicle: vehicle,
+                            alertSystem: alertSystem,
+                            distanceMonitor: distanceMonitor,
+                            voiceAlerts: voiceAlerts,
+                            onOpenCamera: () => onTabSelected(1),
+                            onOpenGapMonitor: () => onTabSelected(2),
+                          ),
+                        ),
+                      );
+                    },
                     onOpenVoiceSettings: () =>
                         showVoiceAlertSettingsSheet(context, voiceAlerts),
                     onOpenProfile: () => onTabSelected(3),

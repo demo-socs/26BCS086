@@ -15,8 +15,13 @@ class SafetyDashboardScreen extends StatefulWidget {
     required this.profile,
     required this.vehicle,
     this.liveAlerts = const [],
+    this.speedKmh = 0,
+    this.laneStatusLabel = 'IN LANE',
+    this.gapStatusLabel = 'SAFE GAP',
+    this.notificationCount = 0,
     required this.onSignOut,
     this.onOpenCamera,
+    this.onOpenDrivingInfo,
     this.onOpenVoiceSettings,
     this.onOpenProfile,
     this.onOpenVehicle,
@@ -25,8 +30,13 @@ class SafetyDashboardScreen extends StatefulWidget {
   final DriverProfile profile;
   final VehicleInfo vehicle;
   final List<SafetyAlert> liveAlerts;
+  final double speedKmh;
+  final String laneStatusLabel;
+  final String gapStatusLabel;
+  final int notificationCount;
   final VoidCallback onSignOut;
   final VoidCallback? onOpenCamera;
+  final VoidCallback? onOpenDrivingInfo;
   final VoidCallback? onOpenVoiceSettings;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenVehicle;
@@ -216,6 +226,16 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
                         onStop: () => _setStatus(DrivingStatus.standby),
                         onOpenCamera: widget.onOpenCamera,
                       ),
+                      if (widget.onOpenDrivingInfo != null) ...[
+                        const SizedBox(height: 14),
+                        _CurrentInfoSummaryStrip(
+                          speedKmh: widget.speedKmh,
+                          laneStatusLabel: widget.laneStatusLabel,
+                          gapStatusLabel: widget.gapStatusLabel,
+                          notificationCount: widget.notificationCount,
+                          onTap: widget.onOpenDrivingInfo!,
+                        ),
+                      ],
                       const SizedBox(height: 22),
 
                       // 2. Safety Score Card.
@@ -296,6 +316,105 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CurrentInfoSummaryStrip extends StatelessWidget {
+  const _CurrentInfoSummaryStrip({
+    required this.speedKmh,
+    required this.laneStatusLabel,
+    required this.gapStatusLabel,
+    required this.notificationCount,
+    required this.onTap,
+  });
+
+  final double speedKmh;
+  final String laneStatusLabel;
+  final String gapStatusLabel;
+  final int notificationCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer.withValues(alpha: isDark ? 0.65 : 0.92),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: colors.primary.withValues(alpha: isDark ? 0.35 : 0.28),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.speed_rounded,
+                size: 18,
+                color: colors.primary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current Driving Info',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${speedKmh.round()} km/h • $laneStatusLabel • $gapStatusLabel',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (notificationCount > 0)
+              Container(
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: colors.primary.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(100),
+                ),
+                child: Text(
+                  '$notificationCount',
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
     );
   }
