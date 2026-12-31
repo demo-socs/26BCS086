@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'models/driver_profile.dart';
+import 'screens/driver_profile_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
-import 'widgets/laneless_logo.dart';
 
-enum _AppStage { welcome, login, register, ready }
+enum _AppStage { welcome, login, register, profile }
 
 class LanelessApp extends StatefulWidget {
   const LanelessApp({super.key});
@@ -17,7 +18,7 @@ class LanelessApp extends StatefulWidget {
 
 class _LanelessAppState extends State<LanelessApp> {
   _AppStage _stage = _AppStage.welcome;
-  String? _userLabel;
+  DriverProfile? _profile;
 
   void _openLogin() {
     setState(() => _stage = _AppStage.login);
@@ -30,15 +31,30 @@ class _LanelessAppState extends State<LanelessApp> {
   void _openWelcome() {
     setState(() {
       _stage = _AppStage.welcome;
-      _userLabel = null;
+      _profile = null;
     });
   }
 
   void _completeLogin(String userLabel) {
+    final isEmail = userLabel.contains('@');
     setState(() {
-      _userLabel = userLabel;
-      _stage = _AppStage.ready;
+      _profile = DriverProfile.sample(
+        fullName: isEmail ? null : userLabel,
+        email: isEmail ? userLabel : null,
+      );
+      _stage = _AppStage.profile;
     });
+  }
+
+  void _completeRegistration(DriverProfile profile) {
+    setState(() {
+      _profile = profile;
+      _stage = _AppStage.profile;
+    });
+  }
+
+  void _updateProfile(DriverProfile updated) {
+    setState(() => _profile = updated);
   }
 
   @override
@@ -58,12 +74,13 @@ class _LanelessAppState extends State<LanelessApp> {
           key: const ValueKey('register'),
           onBack: _openLogin,
           onSignIn: _openLogin,
-          onRegisterSuccess: _completeLogin,
+          onRegisterSuccess: _completeRegistration,
         ),
-      _AppStage.ready => _GettingStartedReadyScreen(
-          key: const ValueKey('ready'),
-          userLabel: _userLabel ?? 'Driver',
+      _AppStage.profile => DriverProfileScreen(
+          key: const ValueKey('profile'),
+          profile: _profile ?? DriverProfile.sample(),
           onSignOut: _openLogin,
+          onProfileUpdated: _updateProfile,
         ),
     };
 
@@ -76,70 +93,6 @@ class _LanelessAppState extends State<LanelessApp> {
       home: AnimatedSwitcher(
         duration: const Duration(milliseconds: 350),
         child: screen,
-      ),
-    );
-  }
-}
-
-class _GettingStartedReadyScreen extends StatelessWidget {
-  const _GettingStartedReadyScreen({
-    super.key,
-    required this.userLabel,
-    required this.onSignOut,
-  });
-
-  final String userLabel;
-  final VoidCallback onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const Text(
-          'Laneless',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: onSignOut,
-            icon: const Icon(Icons.logout_rounded, size: 18),
-            label: const Text('Sign out'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const LanelessLogo(size: 72),
-                const SizedBox(height: 20),
-                Text(
-                  'Welcome, $userLabel',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Safety assistant dashboard goes here.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/driver_profile.dart';
 import '../widgets/laneless_logo.dart';
 
 /// Registration screen for Laneless with name, email, phone number,
@@ -14,7 +15,7 @@ class RegisterScreen extends StatefulWidget {
 
   final VoidCallback onBack;
   final VoidCallback onSignIn;
-  final ValueChanged<String> onRegisterSuccess;
+  final ValueChanged<DriverProfile> onRegisterSuccess;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -175,7 +176,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
 
     setState(() => _isLoading = false);
-    widget.onRegisterSuccess(_nameController.text.trim());
+    widget.onRegisterSuccess(
+      DriverProfile.sample(
+        fullName: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        phone: _phoneController.text.trim(),
+      ),
+    );
   }
 
   @override

@@ -31,7 +31,7 @@ void main() {
     expect(find.text('Please enter your email address'), findsOneWidget);
     expect(find.text('Please enter your password'), findsOneWidget);
 
-    // Entering valid credentials signs in to ready screen.
+    // Entering valid credentials opens the driver profile.
     await tester.enterText(
       find.byType(TextFormField).at(0),
       'driver@laneless.app',
@@ -45,10 +45,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome, driver@laneless.app'), findsOneWidget);
+    expect(find.text('Driver Profile'), findsOneWidget);
+    expect(find.text('driver@laneless.app'), findsOneWidget);
+    expect(find.text('Driving Experience'), findsOneWidget);
+    expect(find.text('Personal Details'), findsOneWidget);
+    expect(find.text('Years Driving'), findsOneWidget);
+    expect(find.text('Total Distance'), findsOneWidget);
+    expect(find.text('Safe Trips'), findsOneWidget);
   });
 
-  testWidgets('Registration form validates fields and creates account',
+  testWidgets('Registration form populates and opens driver profile',
       (tester) async {
     await tester.pumpWidget(const LanelessApp());
     await tester.pumpAndSettle();
@@ -77,11 +83,11 @@ void main() {
     expect(find.text('Please create a password'), findsOneWidget);
     expect(find.text('Please accept the terms to continue'), findsOneWidget);
 
-    // Filling valid details and accepting terms proceeds to ready screen.
-    await tester.enterText(find.byType(TextFormField).at(0), 'Alex Rivera');
+    // Filling valid details and accepting terms proceeds to driver profile.
+    await tester.enterText(find.byType(TextFormField).at(0), 'Jordan Lee');
     await tester.enterText(
       find.byType(TextFormField).at(1),
-      'alex@laneless.app',
+      'jordan@laneless.app',
     );
     await tester.enterText(find.byType(TextFormField).at(2), '+1 555 010 2030');
     await tester.enterText(find.byType(TextFormField).at(3), 'SafeLane1!');
@@ -98,6 +104,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
-    expect(find.text('Welcome, Alex Rivera'), findsOneWidget);
+    expect(find.text('Driver Profile'), findsOneWidget);
+    expect(find.text('Jordan Lee'), findsOneWidget);
+    expect(find.text('jordan@laneless.app'), findsOneWidget);
+    expect(find.text('+1 555 010 2030'), findsOneWidget);
   });
 }
