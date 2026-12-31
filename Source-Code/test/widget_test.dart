@@ -272,4 +272,35 @@ void main() {
     expect(find.text('Gap'), findsWidgets);
     expect(find.text('Voice'), findsWidgets);
   });
+
+  testWidgets('Lane Discipline Score breakdown updates live on simulated drift',
+      (tester) async {
+    await tester.pumpWidget(const LanelessApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Continue as guest'));
+    await tester.tap(find.text('Continue as guest'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Score breakdown'));
+    await tester.tap(find.text('Score breakdown'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lane Discipline Score'), findsOneWidget);
+    expect(find.text('Weighted Breakdown'), findsOneWidget);
+    expect(find.text('Lane Centering'), findsOneWidget);
+    expect(find.text('Departure Control'), findsOneWidget);
+    expect(find.text('Following Distance'), findsOneWidget);
+    expect(find.text('Clean-Lane Recovery'), findsOneWidget);
+    expect(find.text('Grading Scale'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('-Test Drift'));
+    await tester.tap(find.text('-Test Drift'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('-6'), findsOneWidget);
+  });
 }

@@ -8,6 +8,7 @@ import 'screens/current_driving_info_screen.dart';
 import 'screens/driver_profile_screen.dart';
 import 'screens/following_distance_screen.dart';
 import 'screens/lane_camera_screen.dart';
+import 'screens/lane_score_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/safety_dashboard_screen.dart';
@@ -15,6 +16,7 @@ import 'screens/vehicle_info_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/following_distance_monitor.dart';
 import 'services/lane_alert_system.dart';
+import 'services/lane_discipline_scorer.dart';
 import 'services/voice_alert_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/voice_alert_controls.dart';
@@ -30,6 +32,7 @@ class LanelessApp extends StatefulWidget {
 
 class _LanelessAppState extends State<LanelessApp> {
   final VoiceAlertService _voiceAlerts = VoiceAlertService();
+  final LaneDisciplineScorer _scorer = LaneDisciplineScorer();
   late final LaneAlertSystem _alertSystem;
   late final FollowingDistanceMonitor _distanceMonitor;
   _AppStage _stage = _AppStage.welcome;
@@ -47,6 +50,12 @@ class _LanelessAppState extends State<LanelessApp> {
           offsetMeters: alert.offsetMeters,
           bypassCooldown: alert.isTest,
         );
+        if (!alert.isTest) {
+          _scorer.recordLaneDeparture(
+            alert.direction,
+            offsetMeters: alert.offsetMeters,
+          );
+        }
       },
     );
     _distanceMonitor = FollowingDistanceMonitor(
@@ -55,6 +64,10 @@ class _LanelessAppState extends State<LanelessApp> {
           distanceMeters: event.distanceMeters,
           speedKmh: event.speedKmh,
           headwaySeconds: event.headwaySeconds,
+        );
+        _scorer.recordUnsafeGap(
+          distanceMeters: event.distanceMeters,
+          speedKmh: event.speedKmh,
         );
       },
     );
@@ -65,6 +78,7 @@ class _LanelessAppState extends State<LanelessApp> {
     _alertSystem.dispose();
     _distanceMonitor.dispose();
     _voiceAlerts.dispose();
+    _scorer.dispose();
     super.dispose();
   }
 
@@ -152,6 +166,7 @@ class _LanelessAppState extends State<LanelessApp> {
           alertSystem: _alertSystem,
           distanceMonitor: _distanceMonitor,
           voiceAlerts: _voiceAlerts,
+          scorer: _scorer,
           onSignOut: _openLogin,
         ),
     };
@@ -180,6 +195,7 @@ class _LanelessHomeShell extends StatelessWidget {
     required this.alertSystem,
     required this.distanceMonitor,
     required this.voiceAlerts,
+    required this.scorer,
     required this.onProfileUpdated,
     required this.onVehicleUpdated,
     required this.onSignOut,
@@ -192,6 +208,7 @@ class _LanelessHomeShell extends StatelessWidget {
   final LaneAlertSystem alertSystem;
   final FollowingDistanceMonitor distanceMonitor;
   final VoiceAlertService voiceAlerts;
+  final LaneDisciplineScorer scorer;
   final ValueChanged<DriverProfile> onProfileUpdated;
   final ValueChanged<VehicleInfo> onVehicleUpdated;
   final VoidCallback onSignOut;
@@ -200,7 +217,12 @@ class _LanelessHomeShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: AnimatedBuilder(
-        animation: Listenable.merge([alertSystem, distanceMonitor, voiceAlerts]),
+        animation: Listenable.merge([
+          alertSystem,
+          distanceMonitor,
+          voiceAlerts,
+          scorer,
+        ]),
         builder: (context, _) {
           final laneAlerts = alertSystem.history
               .where((item) => !item.isTest)
@@ -248,8 +270,18 @@ class _LanelessHomeShell extends StatelessWidget {
                     laneStatusLabel: laneStatusLabel,
                     gapStatusLabel: distanceMonitor.safetyLevel.badgeLabel,
                     notificationCount: notifications.length,
+                    liveSafetyScore: scorer.overallScore,
+                    scoreGradeLabel:
+                        'Grade ${scorer.grade.code} • ${scorer.grade.label}',
                     onSignOut: onSignOut,
                     onOpenCamera: () => onTabSelected(1),
+                    onOpenScoreBreakdown: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => LaneScoreScreen(scorer: scorer),
+                        ),
+                      );
+                    },
                     onOpenDrivingInfo: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(

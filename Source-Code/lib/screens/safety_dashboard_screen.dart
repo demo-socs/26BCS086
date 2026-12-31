@@ -19,9 +19,12 @@ class SafetyDashboardScreen extends StatefulWidget {
     this.laneStatusLabel = 'IN LANE',
     this.gapStatusLabel = 'SAFE GAP',
     this.notificationCount = 0,
+    this.liveSafetyScore,
+    this.scoreGradeLabel,
     required this.onSignOut,
     this.onOpenCamera,
     this.onOpenDrivingInfo,
+    this.onOpenScoreBreakdown,
     this.onOpenVoiceSettings,
     this.onOpenProfile,
     this.onOpenVehicle,
@@ -34,9 +37,12 @@ class SafetyDashboardScreen extends StatefulWidget {
   final String laneStatusLabel;
   final String gapStatusLabel;
   final int notificationCount;
+  final int? liveSafetyScore;
+  final String? scoreGradeLabel;
   final VoidCallback onSignOut;
   final VoidCallback? onOpenCamera;
   final VoidCallback? onOpenDrivingInfo;
+  final VoidCallback? onOpenScoreBreakdown;
   final VoidCallback? onOpenVoiceSettings;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenVehicle;
@@ -246,6 +252,9 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
                       const SizedBox(height: 12),
                       _SafetyScoreCard(
                         summary: _summary,
+                        overrideScore: widget.liveSafetyScore,
+                        gradeLabel: widget.scoreGradeLabel,
+                        onOpenBreakdown: widget.onOpenScoreBreakdown,
                         onViewProfile: widget.onOpenProfile,
                       ),
                       const SizedBox(height: 22),
@@ -813,10 +822,16 @@ class _MiniLaneStatusPainter extends CustomPainter {
 class _SafetyScoreCard extends StatelessWidget {
   const _SafetyScoreCard({
     required this.summary,
+    this.overrideScore,
+    this.gradeLabel,
+    this.onOpenBreakdown,
     this.onViewProfile,
   });
 
   final DashboardSummary summary;
+  final int? overrideScore;
+  final String? gradeLabel;
+  final VoidCallback? onOpenBreakdown;
   final VoidCallback? onViewProfile;
 
   @override
@@ -824,6 +839,7 @@ class _SafetyScoreCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final displayedScore = overrideScore ?? summary.safetyScore;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -843,7 +859,7 @@ class _SafetyScoreCard extends StatelessWidget {
                 height: 96,
                 child: CustomPaint(
                   painter: _DashboardScorePainter(
-                    progress: (summary.safetyScore / 100).clamp(0.0, 1.0),
+                    progress: (displayedScore / 100).clamp(0.0, 1.0),
                     trackColor: colors.outlineVariant.withValues(alpha: 0.35),
                     progressColor: colors.primary,
                   ),
@@ -852,7 +868,7 @@ class _SafetyScoreCard extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${summary.safetyScore}',
+                          '$displayedScore',
                           style: theme.textTheme.headlineMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             height: 1.0,
@@ -884,7 +900,7 @@ class _SafetyScoreCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(100),
                       ),
                       child: Text(
-                        '+${summary.scoreDelta} pts this week',
+                        gradeLabel ?? '+${summary.scoreDelta} pts this week',
                         style: const TextStyle(
                           color: Color(0xFF10B981),
                           fontSize: 12,
@@ -945,15 +961,24 @@ class _SafetyScoreCard extends StatelessWidget {
               ),
             ],
           ),
-          if (onViewProfile != null) ...[
+          if (onOpenBreakdown != null || onViewProfile != null) ...[
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: onViewProfile,
-                icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                label: const Text('Driver profile'),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (onOpenBreakdown != null)
+                  TextButton.icon(
+                    onPressed: onOpenBreakdown,
+                    icon: const Icon(Icons.analytics_outlined, size: 16),
+                    label: const Text('Score breakdown'),
+                  ),
+                if (onViewProfile != null)
+                  TextButton.icon(
+                    onPressed: onViewProfile,
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                    label: const Text('Driver profile'),
+                  ),
+              ],
             ),
           ],
         ],
