@@ -8,10 +8,12 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.onBack,
+    required this.onCreateAccount,
     required this.onLoginSuccess,
   });
 
   final VoidCallback onBack;
+  final VoidCallback onCreateAccount;
   final ValueChanged<String> onLoginSuccess;
 
   @override
@@ -537,8 +539,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ),
                                 TextButton(
-                                  onPressed: () =>
-                                      _handleAlternativeLogin('Sign up'),
+                                  onPressed: widget.onCreateAccount,
                                   style: TextButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 6,

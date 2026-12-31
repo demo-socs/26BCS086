@@ -47,4 +47,57 @@ void main() {
 
     expect(find.text('Welcome, driver@laneless.app'), findsOneWidget);
   });
+
+  testWidgets('Registration form validates fields and creates account',
+      (tester) async {
+    await tester.pumpWidget(const LanelessApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Create account'));
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create your account'), findsOneWidget);
+    expect(find.text('Full name'), findsOneWidget);
+    expect(find.text('Email address'), findsOneWidget);
+    expect(find.text('Phone number'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+
+    // Submitting empty form displays required field and terms errors.
+    await tester.ensureVisible(find.text('Create Account'));
+    await tester.tap(find.text('Create Account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Please enter your full name'), findsOneWidget);
+    expect(find.text('Please enter your email address'), findsOneWidget);
+    expect(find.text('Please enter your phone number'), findsOneWidget);
+    expect(find.text('Please create a password'), findsOneWidget);
+    expect(find.text('Please accept the terms to continue'), findsOneWidget);
+
+    // Filling valid details and accepting terms proceeds to ready screen.
+    await tester.enterText(find.byType(TextFormField).at(0), 'Alex Rivera');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'alex@laneless.app',
+    );
+    await tester.enterText(find.byType(TextFormField).at(2), '+1 555 010 2030');
+    await tester.enterText(find.byType(TextFormField).at(3), 'SafeLane1!');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Strong'), findsOneWidget);
+
+    await tester.ensureVisible(find.byType(Checkbox));
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Create Account'));
+    await tester.tap(find.text('Create Account'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Welcome, Alex Rivera'), findsOneWidget);
+  });
 }

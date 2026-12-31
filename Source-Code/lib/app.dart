@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/login_screen.dart';
+import 'screens/register_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
 import 'widgets/laneless_logo.dart';
 
-enum _AppStage { welcome, login, ready }
+enum _AppStage { welcome, login, register, ready }
 
 class LanelessApp extends StatefulWidget {
   const LanelessApp({super.key});
@@ -20,6 +21,10 @@ class _LanelessAppState extends State<LanelessApp> {
 
   void _openLogin() {
     setState(() => _stage = _AppStage.login);
+  }
+
+  void _openRegister() {
+    setState(() => _stage = _AppStage.register);
   }
 
   void _openWelcome() {
@@ -46,7 +51,14 @@ class _LanelessAppState extends State<LanelessApp> {
       _AppStage.login => LoginScreen(
           key: const ValueKey('login'),
           onBack: _openWelcome,
+          onCreateAccount: _openRegister,
           onLoginSuccess: _completeLogin,
+        ),
+      _AppStage.register => RegisterScreen(
+          key: const ValueKey('register'),
+          onBack: _openLogin,
+          onSignIn: _openLogin,
+          onRegisterSuccess: _completeLogin,
         ),
       _AppStage.ready => _GettingStartedReadyScreen(
           key: const ValueKey('ready'),
