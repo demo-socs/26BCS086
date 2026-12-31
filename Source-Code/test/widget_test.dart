@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rainwater_calculator/app.dart';
 
 void main() {
-  testWidgets('Welcome flow opens login screen with email, password, and options',
+  testWidgets('Welcome flow opens login screen and lands on safety dashboard',
       (tester) async {
     await tester.pumpWidget(const LanelessApp());
     await tester.pumpAndSettle();
@@ -31,7 +31,7 @@ void main() {
     expect(find.text('Please enter your email address'), findsOneWidget);
     expect(find.text('Please enter your password'), findsOneWidget);
 
-    // Entering valid credentials opens the driver profile.
+    // Entering valid credentials opens the Laneless dashboard.
     await tester.enterText(
       find.byType(TextFormField).at(0),
       'driver@laneless.app',
@@ -45,16 +45,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
 
+    expect(find.text('Dashboard'), findsWidgets);
+    expect(find.text('Ready to monitor'), findsOneWidget);
+    expect(find.text('Safety Score'), findsOneWidget);
+    expect(find.text('Recent Alerts'), findsOneWidget);
+    expect(find.text('Progress'), findsOneWidget);
+
+    // Starting a drive switches status to Active Assist.
+    await tester.ensureVisible(find.text('Start Drive'));
+    await tester.tap(find.text('Start Drive'));
+    await tester.pumpAndSettle();
+    expect(find.text('ACTIVE ASSIST'), findsOneWidget);
+    expect(find.text('Lane assist active'), findsOneWidget);
+
+    // Mark all alerts as read.
+    await tester.ensureVisible(find.text('Mark all read'));
+    await tester.tap(find.text('Mark all read'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark all read'), findsNothing);
+
+    // Switch to Profile tab and verify driver details.
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
     expect(find.text('Driver Profile'), findsOneWidget);
     expect(find.text('driver@laneless.app'), findsOneWidget);
-    expect(find.text('Driving Experience'), findsOneWidget);
-    expect(find.text('Personal Details'), findsOneWidget);
-    expect(find.text('Years Driving'), findsOneWidget);
-    expect(find.text('Total Distance'), findsOneWidget);
-    expect(find.text('Safe Trips'), findsOneWidget);
   });
 
-  testWidgets('Registration form populates profile and vehicle owner',
+  testWidgets('Registration form populates dashboard, profile, and vehicle',
       (tester) async {
     await tester.pumpWidget(const LanelessApp());
     await tester.pumpAndSettle();
@@ -83,7 +100,7 @@ void main() {
     expect(find.text('Please create a password'), findsOneWidget);
     expect(find.text('Please accept the terms to continue'), findsOneWidget);
 
-    // Filling valid details and accepting terms proceeds to driver profile.
+    // Filling valid details and accepting terms proceeds to dashboard.
     await tester.enterText(find.byType(TextFormField).at(0), 'Jordan Lee');
     await tester.enterText(
       find.byType(TextFormField).at(1),
@@ -102,6 +119,12 @@ void main() {
     await tester.ensureVisible(find.text('Create Account'));
     await tester.tap(find.text('Create Account'));
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hello, Jordan'), findsOneWidget);
+
+    // Switch to Profile tab and verify registered details.
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
 
     expect(find.text('Driver Profile'), findsOneWidget);

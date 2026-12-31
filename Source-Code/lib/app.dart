@@ -5,6 +5,7 @@ import 'models/vehicle_info.dart';
 import 'screens/driver_profile_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
+import 'screens/safety_dashboard_screen.dart';
 import 'screens/vehicle_info_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
@@ -149,6 +150,13 @@ class _LanelessHomeShell extends StatelessWidget {
       body: IndexedStack(
         index: selectedIndex,
         children: [
+          SafetyDashboardScreen(
+            profile: profile,
+            vehicle: vehicle,
+            onSignOut: onSignOut,
+            onOpenProfile: () => onTabSelected(1),
+            onOpenVehicle: () => onTabSelected(2),
+          ),
           DriverProfileScreen(
             profile: profile,
             onSignOut: onSignOut,
@@ -165,6 +173,11 @@ class _LanelessHomeShell extends StatelessWidget {
         selectedIndex: selectedIndex,
         onDestinationSelected: onTabSelected,
         destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded),
+            label: 'Dashboard',
+          ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
