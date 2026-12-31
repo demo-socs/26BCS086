@@ -199,7 +199,8 @@ void main() {
     expect(find.textContaining('Live Lane Monitor'), findsWidgets);
   });
 
-  testWidgets('Safe Gap monitor flags unsafe following distance', (tester) async {
+  testWidgets('Safe Gap monitor flags unsafe following distance and voice alert',
+      (tester) async {
     await tester.pumpWidget(const LanelessApp());
     await tester.pumpAndSettle();
 
@@ -218,13 +219,30 @@ void main() {
 
     await tester.ensureVisible(find.text('Tailgating'));
     await tester.tap(find.text('Tailgating'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('UNSAFE GAP'), findsOneWidget);
     expect(find.text('UNSAFE FOLLOWING DISTANCE'), findsOneWidget);
+    expect(
+      find.textContaining('VOICE ALERT • FOLLOWING DISTANCE'),
+      findsOneWidget,
+    );
+
+    // Dismissing the voice banner stops active display cleanly.
+    await tester.tap(find.byTooltip('Dismiss voice alert'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Dashboard'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Safe Gap Monitor'), findsWidgets);
+
+    // Opening Voice Alerts settings sheet shows controls and preview buttons.
+    await tester.tap(find.byTooltip('Voice alerts settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Voice Alerts'), findsOneWidget);
+    expect(find.text('Lane Drift Warnings'), findsOneWidget);
+    expect(find.text('Following Distance Warnings'), findsOneWidget);
+    expect(find.text('Test Lane'), findsOneWidget);
+    expect(find.text('Test Gap'), findsOneWidget);
   });
 }

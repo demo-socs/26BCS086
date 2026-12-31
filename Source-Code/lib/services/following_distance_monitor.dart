@@ -78,6 +78,7 @@ class UnsafeDistanceEvent {
 class FollowingDistanceMonitor extends ChangeNotifier {
   FollowingDistanceMonitor({
     this.cooldown = const Duration(seconds: 3),
+    this.onUnsafeDistanceEmitted,
     double initialSpeedKmh = 72,
     double initialDistanceMeters = 48,
     RoadCondition initialCondition = RoadCondition.dry,
@@ -92,6 +93,7 @@ class FollowingDistanceMonitor extends ChangeNotifier {
         _dispatchPlatformFeedback = dispatchPlatformFeedback;
 
   final Duration cooldown;
+  final void Function(UnsafeDistanceEvent event)? onUnsafeDistanceEmitted;
   final bool _dispatchPlatformFeedback;
 
   double _speedKmh;
@@ -226,6 +228,7 @@ class FollowingDistanceMonitor extends ChangeNotifier {
         if (_dispatchPlatformFeedback) {
           _playFeedback();
         }
+        onUnsafeDistanceEmitted?.call(event);
         notifyListeners();
         return event;
       }

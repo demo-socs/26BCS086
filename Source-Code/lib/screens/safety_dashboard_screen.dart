@@ -17,6 +17,7 @@ class SafetyDashboardScreen extends StatefulWidget {
     this.liveAlerts = const [],
     required this.onSignOut,
     this.onOpenCamera,
+    this.onOpenVoiceSettings,
     this.onOpenProfile,
     this.onOpenVehicle,
   });
@@ -26,6 +27,7 @@ class SafetyDashboardScreen extends StatefulWidget {
   final List<SafetyAlert> liveAlerts;
   final VoidCallback onSignOut;
   final VoidCallback? onOpenCamera;
+  final VoidCallback? onOpenVoiceSettings;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenVehicle;
 
@@ -110,6 +112,12 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
           ],
         ),
         actions: [
+          if (widget.onOpenVoiceSettings != null)
+            IconButton(
+              onPressed: widget.onOpenVoiceSettings,
+              tooltip: 'Voice alerts settings',
+              icon: const Icon(Icons.record_voice_over_outlined),
+            ),
           TextButton.icon(
             onPressed: widget.onSignOut,
             icon: const Icon(Icons.logout_rounded, size: 18),

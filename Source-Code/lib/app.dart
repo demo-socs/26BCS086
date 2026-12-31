@@ -13,7 +13,9 @@ import 'screens/vehicle_info_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/following_distance_monitor.dart';
 import 'services/lane_alert_system.dart';
+import 'services/voice_alert_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/voice_alert_controls.dart';
 
 enum _AppStage { welcome, login, register, home }
 
@@ -25,17 +27,42 @@ class LanelessApp extends StatefulWidget {
 }
 
 class _LanelessAppState extends State<LanelessApp> {
-  final LaneAlertSystem _alertSystem = LaneAlertSystem();
-  final FollowingDistanceMonitor _distanceMonitor = FollowingDistanceMonitor();
+  final VoiceAlertService _voiceAlerts = VoiceAlertService();
+  late final LaneAlertSystem _alertSystem;
+  late final FollowingDistanceMonitor _distanceMonitor;
   _AppStage _stage = _AppStage.welcome;
   int _selectedTabIndex = 0;
   DriverProfile? _profile;
   VehicleInfo? _vehicle;
 
   @override
+  void initState() {
+    super.initState();
+    _alertSystem = LaneAlertSystem(
+      onAlertEmitted: (alert) {
+        _voiceAlerts.speakLaneDrift(
+          alert.direction,
+          offsetMeters: alert.offsetMeters,
+          bypassCooldown: alert.isTest,
+        );
+      },
+    );
+    _distanceMonitor = FollowingDistanceMonitor(
+      onUnsafeDistanceEmitted: (event) {
+        _voiceAlerts.speakUnsafeDistance(
+          distanceMeters: event.distanceMeters,
+          speedKmh: event.speedKmh,
+          headwaySeconds: event.headwaySeconds,
+        );
+      },
+    );
+  }
+
+  @override
   void dispose() {
     _alertSystem.dispose();
     _distanceMonitor.dispose();
+    _voiceAlerts.dispose();
     super.dispose();
   }
 
@@ -122,6 +149,7 @@ class _LanelessAppState extends State<LanelessApp> {
           onVehicleUpdated: _updateVehicle,
           alertSystem: _alertSystem,
           distanceMonitor: _distanceMonitor,
+          voiceAlerts: _voiceAlerts,
           onSignOut: _openLogin,
         ),
     };
@@ -149,6 +177,7 @@ class _LanelessHomeShell extends StatelessWidget {
     required this.vehicle,
     required this.alertSystem,
     required this.distanceMonitor,
+    required this.voiceAlerts,
     required this.onProfileUpdated,
     required this.onVehicleUpdated,
     required this.onSignOut,
@@ -160,6 +189,7 @@ class _LanelessHomeShell extends StatelessWidget {
   final VehicleInfo vehicle;
   final LaneAlertSystem alertSystem;
   final FollowingDistanceMonitor distanceMonitor;
+  final VoiceAlertService voiceAlerts;
   final ValueChanged<DriverProfile> onProfileUpdated;
   final ValueChanged<VehicleInfo> onVehicleUpdated;
   final VoidCallback onSignOut;
@@ -168,7 +198,7 @@ class _LanelessHomeShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: AnimatedBuilder(
-        animation: Listenable.merge([alertSystem, distanceMonitor]),
+        animation: Listenable.merge([alertSystem, distanceMonitor, voiceAlerts]),
         builder: (context, _) {
           final laneAlerts = alertSystem.history
               .where((item) => !item.isTest)
@@ -192,36 +222,53 @@ class _LanelessHomeShell extends StatelessWidget {
                 ),
               );
           final liveAlerts = [...gapAlerts, ...laneAlerts];
+          final activeVoiceAlert = voiceAlerts.activeSpokenAlert;
 
-          return IndexedStack(
-            index: selectedIndex,
+          return Stack(
             children: [
-              SafetyDashboardScreen(
-                profile: profile,
-                vehicle: vehicle,
-                liveAlerts: liveAlerts,
-                onSignOut: onSignOut,
-                onOpenCamera: () => onTabSelected(1),
-                onOpenProfile: () => onTabSelected(3),
-                onOpenVehicle: () => onTabSelected(4),
+              IndexedStack(
+                index: selectedIndex,
+                children: [
+                  SafetyDashboardScreen(
+                    profile: profile,
+                    vehicle: vehicle,
+                    liveAlerts: liveAlerts,
+                    onSignOut: onSignOut,
+                    onOpenCamera: () => onTabSelected(1),
+                    onOpenVoiceSettings: () =>
+                        showVoiceAlertSettingsSheet(context, voiceAlerts),
+                    onOpenProfile: () => onTabSelected(3),
+                    onOpenVehicle: () => onTabSelected(4),
+                  ),
+                  LaneCameraScreen(
+                    isActive: selectedIndex == 1,
+                    alertSystem: alertSystem,
+                  ),
+                  FollowingDistanceScreen(
+                    monitor: distanceMonitor,
+                  ),
+                  DriverProfileScreen(
+                    profile: profile,
+                    onSignOut: onSignOut,
+                    onProfileUpdated: onProfileUpdated,
+                  ),
+                  VehicleInfoScreen(
+                    vehicle: vehicle,
+                    onSignOut: onSignOut,
+                    onVehicleUpdated: onVehicleUpdated,
+                  ),
+                ],
               ),
-              LaneCameraScreen(
-                isActive: selectedIndex == 1,
-                alertSystem: alertSystem,
-              ),
-              FollowingDistanceScreen(
-                monitor: distanceMonitor,
-              ),
-              DriverProfileScreen(
-                profile: profile,
-                onSignOut: onSignOut,
-                onProfileUpdated: onProfileUpdated,
-              ),
-              VehicleInfoScreen(
-                vehicle: vehicle,
-                onSignOut: onSignOut,
-                onVehicleUpdated: onVehicleUpdated,
-              ),
+              if (activeVoiceAlert != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: VoiceAlertBanner(
+                    alert: activeVoiceAlert,
+                    onStop: voiceAlerts.stop,
+                  ),
+                ),
             ],
           );
         },

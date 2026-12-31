@@ -83,6 +83,7 @@ class TriggeredLaneAlert {
 class LaneAlertSystem extends ChangeNotifier {
   LaneAlertSystem({
     this.cooldown = const Duration(seconds: 3),
+    this.onAlertEmitted,
     bool audioEnabled = true,
     bool hapticEnabled = true,
     bool visualBannerEnabled = true,
@@ -95,6 +96,7 @@ class LaneAlertSystem extends ChangeNotifier {
         _dispatchPlatformFeedback = dispatchPlatformFeedback;
 
   final Duration cooldown;
+  final void Function(TriggeredLaneAlert alert)? onAlertEmitted;
   final bool _dispatchPlatformFeedback;
 
   bool _audioEnabled;
@@ -285,6 +287,7 @@ class LaneAlertSystem extends ChangeNotifier {
       _playFeedback();
     }
 
+    onAlertEmitted?.call(alert);
     notifyListeners();
     return alert;
   }
