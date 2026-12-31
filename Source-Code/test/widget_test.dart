@@ -198,4 +198,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Live Lane Monitor'), findsWidgets);
   });
+
+  testWidgets('Safe Gap monitor flags unsafe following distance', (tester) async {
+    await tester.pumpWidget(const LanelessApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Get Started'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Continue as guest'));
+    await tester.tap(find.text('Continue as guest'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Gap'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Safe Gap'), findsOneWidget);
+    expect(find.text('SAFE GAP'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Tailgating'));
+    await tester.tap(find.text('Tailgating'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('UNSAFE GAP'), findsOneWidget);
+    expect(find.text('UNSAFE FOLLOWING DISTANCE'), findsOneWidget);
+
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Safe Gap Monitor'), findsWidgets);
+  });
 }

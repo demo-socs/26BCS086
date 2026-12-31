@@ -4,12 +4,14 @@ import 'models/dashboard_summary.dart';
 import 'models/driver_profile.dart';
 import 'models/vehicle_info.dart';
 import 'screens/driver_profile_screen.dart';
+import 'screens/following_distance_screen.dart';
 import 'screens/lane_camera_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/safety_dashboard_screen.dart';
 import 'screens/vehicle_info_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'services/following_distance_monitor.dart';
 import 'services/lane_alert_system.dart';
 import 'theme/app_theme.dart';
 
@@ -24,6 +26,7 @@ class LanelessApp extends StatefulWidget {
 
 class _LanelessAppState extends State<LanelessApp> {
   final LaneAlertSystem _alertSystem = LaneAlertSystem();
+  final FollowingDistanceMonitor _distanceMonitor = FollowingDistanceMonitor();
   _AppStage _stage = _AppStage.welcome;
   int _selectedTabIndex = 0;
   DriverProfile? _profile;
@@ -32,6 +35,7 @@ class _LanelessAppState extends State<LanelessApp> {
   @override
   void dispose() {
     _alertSystem.dispose();
+    _distanceMonitor.dispose();
     super.dispose();
   }
 
@@ -117,6 +121,7 @@ class _LanelessAppState extends State<LanelessApp> {
           onProfileUpdated: _updateProfile,
           onVehicleUpdated: _updateVehicle,
           alertSystem: _alertSystem,
+          distanceMonitor: _distanceMonitor,
           onSignOut: _openLogin,
         ),
     };
@@ -143,6 +148,7 @@ class _LanelessHomeShell extends StatelessWidget {
     required this.profile,
     required this.vehicle,
     required this.alertSystem,
+    required this.distanceMonitor,
     required this.onProfileUpdated,
     required this.onVehicleUpdated,
     required this.onSignOut,
@@ -153,6 +159,7 @@ class _LanelessHomeShell extends StatelessWidget {
   final DriverProfile profile;
   final VehicleInfo vehicle;
   final LaneAlertSystem alertSystem;
+  final FollowingDistanceMonitor distanceMonitor;
   final ValueChanged<DriverProfile> onProfileUpdated;
   final ValueChanged<VehicleInfo> onVehicleUpdated;
   final VoidCallback onSignOut;
@@ -161,11 +168,11 @@ class _LanelessHomeShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: AnimatedBuilder(
-        animation: alertSystem,
+        animation: Listenable.merge([alertSystem, distanceMonitor]),
         builder: (context, _) {
-          final liveAlerts = alertSystem.history
+          final laneAlerts = alertSystem.history
               .where((item) => !item.isTest)
-              .take(3)
+              .take(2)
               .map(
                 (item) => SafetyAlert(
                   id: item.id,
@@ -174,8 +181,17 @@ class _LanelessHomeShell extends StatelessWidget {
                   timeAgo: item.formattedTime,
                   severity: AlertSeverity.warning,
                 ),
-              )
-              .toList();
+              );
+          final gapAlerts = distanceMonitor.history.take(2).map(
+                (item) => SafetyAlert(
+                  id: item.id,
+                  title: item.title,
+                  location: 'Safe Gap Monitor',
+                  timeAgo: item.formattedTime,
+                  severity: AlertSeverity.warning,
+                ),
+              );
+          final liveAlerts = [...gapAlerts, ...laneAlerts];
 
           return IndexedStack(
             index: selectedIndex,
@@ -186,12 +202,15 @@ class _LanelessHomeShell extends StatelessWidget {
                 liveAlerts: liveAlerts,
                 onSignOut: onSignOut,
                 onOpenCamera: () => onTabSelected(1),
-                onOpenProfile: () => onTabSelected(2),
-                onOpenVehicle: () => onTabSelected(3),
+                onOpenProfile: () => onTabSelected(3),
+                onOpenVehicle: () => onTabSelected(4),
               ),
               LaneCameraScreen(
                 isActive: selectedIndex == 1,
                 alertSystem: alertSystem,
+              ),
+              FollowingDistanceScreen(
+                monitor: distanceMonitor,
               ),
               DriverProfileScreen(
                 profile: profile,
@@ -220,6 +239,11 @@ class _LanelessHomeShell extends StatelessWidget {
             icon: Icon(Icons.videocam_outlined),
             selectedIcon: Icon(Icons.videocam_rounded),
             label: 'Camera',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.straighten_outlined),
+            selectedIcon: Icon(Icons.straighten_rounded),
+            label: 'Gap',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
