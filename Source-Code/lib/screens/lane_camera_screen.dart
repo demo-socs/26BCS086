@@ -2,46 +2,13 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-enum LaneDriftState {
-  centered,
-  driftLeft,
-  driftRight;
-
-  String get badgeLabel => switch (this) {
-        LaneDriftState.centered => 'IN LANE',
-        LaneDriftState.driftLeft => 'DRIFT LEFT',
-        LaneDriftState.driftRight => 'DRIFT RIGHT',
-      };
-
-  String get alertTitle => switch (this) {
-        LaneDriftState.centered => 'Lane alignment optimal',
-        LaneDriftState.driftLeft => 'Left lane drift detected',
-        LaneDriftState.driftRight => 'Right lane drift detected',
-      };
-
-  String get guidanceCue => switch (this) {
-        LaneDriftState.centered => 'Hold steady course',
-        LaneDriftState.driftLeft => 'Steer gently right to re-center',
-        LaneDriftState.driftRight => 'Steer gently left to re-center',
-      };
-}
+import '../services/lane_alert_system.dart';
+import '../widgets/lane_drift_overlay.dart';
 
 enum _CameraSimMode { auto, centered, driftLeft, driftRight }
 
-class _DriftEvent {
-  const _DriftEvent({
-    required this.timestamp,
-    required this.direction,
-    required this.offsetMeters,
-  });
-
-  final String timestamp;
-  final LaneDriftState direction;
-  final double offsetMeters;
-}
-
 /// Interactive ADAS camera viewport highlighting detected lane markings
-/// and surfacing real-time lane-drift warnings.
+/// and connecting directly to [LaneAlertSystem] for graduated drift warnings.
 ///
 /// Uses a simulated road feed so it runs smoothly without native camera/ML
 /// dependencies; a live device camera stream can be swapped into the viewport.
@@ -49,10 +16,14 @@ class LaneCameraScreen extends StatefulWidget {
   const LaneCameraScreen({
     super.key,
     this.isActive = true,
+    this.alertSystem,
   });
 
   /// Whether this tab is currently visible (pauses animation when offscreen).
   final bool isActive;
+
+  /// Optional shared alert system; creates an internal instance if omitted.
+  final LaneAlertSystem? alertSystem;
 
   @override
   State<LaneCameraScreen> createState() => _LaneCameraScreenState();
@@ -61,20 +32,17 @@ class LaneCameraScreen extends StatefulWidget {
 class _LaneCameraScreenState extends State<LaneCameraScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _feedController;
+  late final LaneAlertSystem _alerts;
+  late final bool _ownsAlertSystem;
 
   bool _isMonitoring = true;
-  bool _audioAlerts = true;
-  bool _hapticAlerts = true;
-  double _sensitivity = 0.65; // 0.0 (Low) .. 1.0 (High)
   _CameraSimMode _simMode = _CameraSimMode.auto;
-  LaneDriftState _lastLoggedState = LaneDriftState.centered;
-  int _elapsedSeconds = 0;
-  double _lastPhase = 0;
-  final List<_DriftEvent> _events = [];
 
   @override
   void initState() {
     super.initState();
+    _ownsAlertSystem = widget.alertSystem == null;
+    _alerts = widget.alertSystem ?? LaneAlertSystem();
     _feedController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 6400),
@@ -110,28 +78,6 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
     }
   }
 
-  void _onFrame() {
-    final phase = _feedController.value;
-    if (phase < _lastPhase) {
-      _elapsedSeconds += 6;
-    }
-    _lastPhase = phase;
-
-    final offset = _currentOffsetMeters(phase);
-    final driftState = _evaluateDrift(offset);
-    if (driftState != _lastLoggedState) {
-      _lastLoggedState = driftState;
-      if (driftState != LaneDriftState.centered) {
-        _recordEvent(driftState, offset);
-      }
-    }
-  }
-
-  double get _driftThresholdMeters {
-    // Higher sensitivity catches drift sooner (smaller lateral threshold).
-    return 0.50 - (_sensitivity * 0.26);
-  }
-
   double _currentOffsetMeters(double phase) {
     return switch (_simMode) {
       _CameraSimMode.centered => 0.03 * math.sin(phase * math.pi * 2),
@@ -141,43 +87,22 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
     };
   }
 
-  LaneDriftState _evaluateDrift(double offsetMeters) {
-    final threshold = _driftThresholdMeters;
-    if (offsetMeters <= -threshold) return LaneDriftState.driftLeft;
-    if (offsetMeters >= threshold) return LaneDriftState.driftRight;
-    return LaneDriftState.centered;
-  }
-
-  void _recordEvent(LaneDriftState state, double offsetMeters) {
-    final mins = (_elapsedSeconds ~/ 60).toString().padLeft(2, '0');
-    final secs = (_elapsedSeconds % 60).toString().padLeft(2, '0');
-    _events.insert(
-      0,
-      _DriftEvent(
-        timestamp: '$mins:$secs',
-        direction: state,
-        offsetMeters: offsetMeters,
-      ),
-    );
-    if (_events.length > 4) {
-      _events.removeLast();
-    }
+  void _onFrame() {
+    final offset = _currentOffsetMeters(_feedController.value);
+    _alerts.evaluateOffset(offset);
   }
 
   void _setSimMode(_CameraSimMode mode) {
-    setState(() {
-      _simMode = mode;
-      final offset = _currentOffsetMeters(_feedController.value);
-      final nextState = _evaluateDrift(offset);
-      _lastLoggedState = nextState;
-      if (nextState != LaneDriftState.centered) {
-        _recordEvent(nextState, offset);
-      }
-    });
+    setState(() => _simMode = mode);
+    final offset = _currentOffsetMeters(_feedController.value);
+    _alerts.evaluateOffset(offset, forceTrigger: mode != _CameraSimMode.auto);
   }
 
   void _toggleMonitoring() {
     setState(() => _isMonitoring = !_isMonitoring);
+    if (!_isMonitoring) {
+      _alerts.acknowledgeActiveAlert();
+    }
     _syncAnimationState();
   }
 
@@ -185,6 +110,9 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
   void dispose() {
     _feedController.removeListener(_onFrame);
     _feedController.dispose();
+    if (_ownsAlertSystem) {
+      _alerts.dispose();
+    }
     super.dispose();
   }
 
@@ -255,20 +183,26 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               child: AnimatedBuilder(
-                animation: _feedController,
+                animation: Listenable.merge([_feedController, _alerts]),
                 builder: (context, _) {
                   final phase = _feedController.value;
                   final offsetMeters = _currentOffsetMeters(phase);
-                  final driftState = _evaluateDrift(offsetMeters);
-                  final isDrifting = driftState != LaneDriftState.centered;
+                  final activeAlert = _alerts.activeAlert;
+                  final warningLevel = activeAlert?.isTest == true
+                      ? DriftWarningLevel.critical
+                      : _alerts.currentLevel;
+                  final driftDirection = activeAlert?.isTest == true
+                      ? activeAlert!.direction
+                      : _alerts.currentDirection;
+
                   final confidence = _isMonitoring
                       ? (96 - (offsetMeters.abs() * 14)).round().clamp(84, 98)
                       : 0;
 
-                  final accentColor = switch (driftState) {
-                    LaneDriftState.centered => const Color(0xFF2DD4BF),
-                    LaneDriftState.driftLeft => const Color(0xFFEF4444),
-                    LaneDriftState.driftRight => const Color(0xFFF59E0B),
+                  final accentColor = switch (warningLevel) {
+                    DriftWarningLevel.safe => const Color(0xFF2DD4BF),
+                    DriftWarningLevel.caution => const Color(0xFFF59E0B),
+                    DriftWarningLevel.critical => const Color(0xFFEF4444),
                   };
 
                   return Column(
@@ -278,31 +212,38 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
                       _CameraViewport(
                         phase: phase,
                         offsetMeters: offsetMeters,
-                        driftState: driftState,
+                        warningLevel: warningLevel,
+                        driftDirection: driftDirection,
                         accentColor: accentColor,
                         isMonitoring: _isMonitoring,
                         confidencePercent: confidence,
                       ),
                       const SizedBox(height: 14),
 
-                      // Active Drift Alert or Steady Banner.
-                      _DriftStatusBanner(
-                        driftState: driftState,
-                        accentColor: accentColor,
-                        offsetMeters: offsetMeters,
-                        isDrifting: isDrifting,
-                      ),
+                      // Graduated Drift Warning Banner.
+                      if (_alerts.visualBannerEnabled)
+                        LaneDriftWarningBanner(
+                          level: warningLevel,
+                          direction: driftDirection,
+                          offsetMeters: activeAlert?.isTest == true
+                              ? activeAlert!.offsetMeters
+                              : offsetMeters,
+                          isTest: activeAlert?.isTest ?? false,
+                          onDismiss: activeAlert != null
+                              ? _alerts.acknowledgeActiveAlert
+                              : null,
+                        ),
                       const SizedBox(height: 16),
 
                       // Live Lane Alignment Meter.
                       _LaneAlignmentMeter(
                         offsetMeters: offsetMeters,
-                        thresholdMeters: _driftThresholdMeters,
+                        thresholdMeters: _alerts.criticalThresholdMeters,
                         accentColor: accentColor,
                       ),
                       const SizedBox(height: 16),
 
-                      // Detection Controls Card.
+                      // Detection & Alert System Controls Card.
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -319,11 +260,23 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              'Lane Simulation Mode',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Lane Simulation Mode',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  '${_alerts.alertCount} alerts',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 10),
                             Wrap(
@@ -363,17 +316,17 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  'Drift Sensitivity',
+                                  'Alert Sensitivity',
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 Text(
-                                  _sensitivity < 0.35
-                                      ? 'Low'
-                                      : (_sensitivity < 0.72
-                                          ? 'Medium'
-                                          : 'High'),
+                                  _alerts.sensitivity < 0.35
+                                      ? 'Low (±${_alerts.criticalThresholdMeters.toStringAsFixed(2)}m)'
+                                      : (_alerts.sensitivity < 0.72
+                                          ? 'Medium (±${_alerts.criticalThresholdMeters.toStringAsFixed(2)}m)'
+                                          : 'High (±${_alerts.criticalThresholdMeters.toStringAsFixed(2)}m)'),
                                   style: theme.textTheme.labelMedium?.copyWith(
                                     color: colors.primary,
                                     fontWeight: FontWeight.w800,
@@ -382,69 +335,115 @@ class _LaneCameraScreenState extends State<LaneCameraScreen>
                               ],
                             ),
                             Slider(
-                              value: _sensitivity,
-                              onChanged: (value) {
-                                setState(() => _sensitivity = value);
-                              },
+                              value: _alerts.sensitivity,
+                              onChanged: _alerts.setSensitivity,
                             ),
                             const SizedBox(height: 6),
                             Row(
                               children: [
                                 Expanded(
                                   child: _TogglePill(
-                                    icon: _audioAlerts
+                                    icon: _alerts.audioEnabled
                                         ? Icons.volume_up_outlined
                                         : Icons.volume_off_outlined,
-                                    label: 'Audio Alert',
-                                    enabled: _audioAlerts,
-                                    onTap: () => setState(
-                                      () => _audioAlerts = !_audioAlerts,
+                                    label: 'Audio',
+                                    enabled: _alerts.audioEnabled,
+                                    onTap: () => _alerts.setAudioEnabled(
+                                      !_alerts.audioEnabled,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: _TogglePill(
                                     icon: Icons.vibration_rounded,
-                                    label: 'Haptic Cue',
-                                    enabled: _hapticAlerts,
-                                    onTap: () => setState(
-                                      () => _hapticAlerts = !_hapticAlerts,
+                                    label: 'Haptic',
+                                    enabled: _alerts.hapticEnabled,
+                                    onTap: () => _alerts.setHapticEnabled(
+                                      !_alerts.hapticEnabled,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _TogglePill(
+                                    icon: _alerts.visualBannerEnabled
+                                        ? Icons.notifications_active_outlined
+                                        : Icons.notifications_off_outlined,
+                                    label: 'Banner',
+                                    enabled: _alerts.visualBannerEnabled,
+                                    onTap: () => _alerts.setVisualBannerEnabled(
+                                      !_alerts.visualBannerEnabled,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 14),
-                            SizedBox(
-                              height: 50,
-                              child: FilledButton.icon(
-                                onPressed: _toggleMonitoring,
-                                icon: Icon(
-                                  _isMonitoring
-                                      ? Icons.pause_rounded
-                                      : Icons.play_arrow_rounded,
-                                ),
-                                label: Text(
-                                  _isMonitoring
-                                      ? 'Pause Detection'
-                                      : 'Resume Detection',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 48,
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        _alerts.testWarning(
+                                          direction:
+                                              LaneDriftDirection.left,
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.notification_important_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Test Alert',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 48,
+                                    child: FilledButton.icon(
+                                      onPressed: _toggleMonitoring,
+                                      icon: Icon(
+                                        _isMonitoring
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                      ),
+                                      label: Text(
+                                        _isMonitoring
+                                            ? 'Pause'
+                                            : 'Resume',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 16),
 
-                      // Session Drift Event Log.
-                      _SessionLogCard(events: _events),
+                      // Session Drift Alert Log.
+                      _SessionLogCard(
+                        events: _alerts.history.take(5).toList(),
+                        onClear: _alerts.history.isNotEmpty
+                            ? _alerts.clearHistory
+                            : null,
+                      ),
                       const SizedBox(height: 10),
                       Text(
-                        'Demo viewport simulates highway lane markings and drift alerts. Connect a device camera plugin and lane-detection model for live road video.',
+                        'Demo viewport simulates highway lane markings and triggers graduated audio, haptic, and visual warnings. Connect a device camera plugin and lane model for live road video.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
@@ -467,7 +466,8 @@ class _CameraViewport extends StatelessWidget {
   const _CameraViewport({
     required this.phase,
     required this.offsetMeters,
-    required this.driftState,
+    required this.warningLevel,
+    required this.driftDirection,
     required this.accentColor,
     required this.isMonitoring,
     required this.confidencePercent,
@@ -475,29 +475,33 @@ class _CameraViewport extends StatelessWidget {
 
   final double phase;
   final double offsetMeters;
-  final LaneDriftState driftState;
+  final DriftWarningLevel warningLevel;
+  final LaneDriftDirection driftDirection;
   final Color accentColor;
   final bool isMonitoring;
   final int confidencePercent;
 
   @override
   Widget build(BuildContext context) {
+    final isSafe = warningLevel == DriftWarningLevel.safe;
+    final badgeText = !isMonitoring
+        ? 'STANDBY'
+        : (isSafe
+            ? 'IN LANE'
+            : '${warningLevel.badgeLabel} ${driftDirection.shortLabel}');
+
     return Container(
-      height: 290,
+      height: 280,
       decoration: BoxDecoration(
         color: const Color(0xFF060B12),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: accentColor.withValues(
-            alpha: driftState == LaneDriftState.centered ? 0.42 : 0.9,
-          ),
-          width: driftState == LaneDriftState.centered ? 1.4 : 2.2,
+          color: accentColor.withValues(alpha: isSafe ? 0.42 : 0.92),
+          width: isSafe ? 1.4 : 2.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: accentColor.withValues(
-              alpha: driftState == LaneDriftState.centered ? 0.14 : 0.30,
-            ),
+            color: accentColor.withValues(alpha: isSafe ? 0.14 : 0.30),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -512,7 +516,8 @@ class _CameraViewport extends StatelessWidget {
                 painter: _LaneDetectionPainter(
                   phase: phase,
                   offsetMeters: offsetMeters,
-                  driftState: driftState,
+                  warningLevel: warningLevel,
+                  driftDirection: driftDirection,
                   accentColor: accentColor,
                   isMonitoring: isMonitoring,
                 ),
@@ -533,19 +538,19 @@ class _CameraViewport extends StatelessWidget {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
+                      color: Colors.black.withValues(alpha: 0.58),
                       borderRadius: BorderRadius.circular(100),
                       border: Border.all(
                         color: accentColor.withValues(alpha: 0.65),
                       ),
                     ),
                     child: Text(
-                      isMonitoring ? driftState.badgeLabel : 'STANDBY',
+                      badgeText,
                       style: TextStyle(
                         color: accentColor,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
+                        letterSpacing: 0.7,
                       ),
                     ),
                   ),
@@ -563,10 +568,12 @@ class _CameraViewport extends StatelessWidget {
             ),
 
             // Directional drift overlay chevron inside viewport.
-            if (isMonitoring && driftState != LaneDriftState.centered)
+            if (isMonitoring &&
+                warningLevel == DriftWarningLevel.critical &&
+                driftDirection != LaneDriftDirection.none)
               Positioned(
-                left: driftState == LaneDriftState.driftLeft ? 16 : null,
-                right: driftState == LaneDriftState.driftRight ? 16 : null,
+                left: driftDirection == LaneDriftDirection.left ? 16 : null,
+                right: driftDirection == LaneDriftDirection.right ? 16 : null,
                 top: 0,
                 bottom: 0,
                 child: Center(
@@ -578,7 +585,7 @@ class _CameraViewport extends StatelessWidget {
                       border: Border.all(color: accentColor, width: 1.5),
                     ),
                     child: Icon(
-                      driftState == LaneDriftState.driftLeft
+                      driftDirection == LaneDriftDirection.left
                           ? Icons.keyboard_double_arrow_left_rounded
                           : Icons.keyboard_double_arrow_right_rounded,
                       color: Colors.white,
@@ -641,14 +648,16 @@ class _LaneDetectionPainter extends CustomPainter {
   const _LaneDetectionPainter({
     required this.phase,
     required this.offsetMeters,
-    required this.driftState,
+    required this.warningLevel,
+    required this.driftDirection,
     required this.accentColor,
     required this.isMonitoring,
   });
 
   final double phase;
   final double offsetMeters;
-  final LaneDriftState driftState;
+  final DriftWarningLevel warningLevel;
+  final LaneDriftDirection driftDirection;
   final Color accentColor;
   final bool isMonitoring;
 
@@ -658,7 +667,6 @@ class _LaneDetectionPainter extends CustomPainter {
     final h = size.height;
     final horizonY = h * 0.34;
 
-    // Sky / dusk highway gradient.
     final skyPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
@@ -671,7 +679,6 @@ class _LaneDetectionPainter extends CustomPainter {
       ).createShader(Rect.fromLTWH(0, 0, w, horizonY + 12));
     canvas.drawRect(Rect.fromLTWH(0, 0, w, horizonY + 12), skyPaint);
 
-    // Asphalt surface below horizon.
     final roadPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
@@ -683,13 +690,11 @@ class _LaneDetectionPainter extends CustomPainter {
       ).createShader(Rect.fromLTWH(0, horizonY, w, h - horizonY));
     canvas.drawRect(Rect.fromLTWH(0, horizonY, w, h - horizonY), roadPaint);
 
-    // Horizon line glow.
     final horizonPaint = Paint()
       ..color = const Color(0xFF38BDF8).withValues(alpha: 0.25)
       ..strokeWidth = 1.2;
     canvas.drawLine(Offset(0, horizonY), Offset(w, horizonY), horizonPaint);
 
-    // Shift detected lane horizontally opposite the car's lateral drift.
     final laneShiftPx = -offsetMeters * (w * 0.38);
     final vanishX = w * 0.5 + laneShiftPx * 0.14;
     final leftTop = Offset(vanishX - w * 0.045, horizonY + 4);
@@ -697,7 +702,6 @@ class _LaneDetectionPainter extends CustomPainter {
     final leftBottom = Offset(w * 0.13 + laneShiftPx, h);
     final rightBottom = Offset(w * 0.87 + laneShiftPx, h);
 
-    // Filled detected lane corridor overlay.
     if (isMonitoring) {
       final corridorPath = Path()
         ..moveTo(leftTop.dx, leftTop.dy)
@@ -718,20 +722,28 @@ class _LaneDetectionPainter extends CustomPainter {
       canvas.drawPath(corridorPath, corridorPaint);
     }
 
-    // Outer lane boundary highlights (turn warning color on drifted side).
-    final leftLineColor = driftState == LaneDriftState.driftLeft
-        ? const Color(0xFFEF4444)
+    final isLeftWarn = warningLevel != DriftWarningLevel.safe &&
+        driftDirection == LaneDriftDirection.left;
+    final isRightWarn = warningLevel != DriftWarningLevel.safe &&
+        driftDirection == LaneDriftDirection.right;
+
+    final leftLineColor = isLeftWarn
+        ? (warningLevel == DriftWarningLevel.critical
+            ? const Color(0xFFEF4444)
+            : const Color(0xFFF59E0B))
         : const Color(0xFF2DD4BF);
-    final rightLineColor = driftState == LaneDriftState.driftRight
-        ? const Color(0xFFF59E0B)
+    final rightLineColor = isRightWarn
+        ? (warningLevel == DriftWarningLevel.critical
+            ? const Color(0xFFEF4444)
+            : const Color(0xFFF59E0B))
         : const Color(0xFF2DD4BF);
 
     final leftGlowPaint = Paint()
-      ..color = leftLineColor.withValues(alpha: isMonitoring ? 0.32 : 0.10)
+      ..color = leftLineColor.withValues(alpha: isMonitoring ? 0.34 : 0.10)
       ..strokeWidth = 11
       ..strokeCap = StrokeCap.round;
     final rightGlowPaint = Paint()
-      ..color = rightLineColor.withValues(alpha: isMonitoring ? 0.32 : 0.10)
+      ..color = rightLineColor.withValues(alpha: isMonitoring ? 0.34 : 0.10)
       ..strokeWidth = 11
       ..strokeCap = StrokeCap.round;
 
@@ -750,7 +762,6 @@ class _LaneDetectionPainter extends CustomPainter {
     canvas.drawLine(leftTop, leftBottom, leftLanePaint);
     canvas.drawLine(rightTop, rightBottom, rightLanePaint);
 
-    // Animated dashed road markings scrolling toward camera.
     final dashPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.72)
       ..strokeCap = StrokeCap.round;
@@ -758,7 +769,6 @@ class _LaneDetectionPainter extends CustomPainter {
     const dashCount = 6;
     for (var i = 0; i < dashCount; i++) {
       final rawT = (i / dashCount + phase * 2.0) % 1.0;
-      // Perspective easing so dashes accelerate smoothly near the bumper.
       final t1 = math.pow(rawT, 1.9).toDouble();
       final t2 = math.pow((rawT + 0.08).clamp(0.0, 1.0), 1.9).toDouble();
       if (t2 <= t1) continue;
@@ -778,7 +788,6 @@ class _LaneDetectionPainter extends CustomPainter {
       canvas.drawLine(p1, p2, dashPaint);
     }
 
-    // Subtle hood/camera reticle at bottom center representing vehicle nose.
     final reticlePaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.75)
       ..strokeWidth = 2.0
@@ -794,7 +803,6 @@ class _LaneDetectionPainter extends CustomPainter {
       reticlePaint,
     );
 
-    // Camera viewfinder corner brackets.
     final bracketPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.35)
       ..style = PaintingStyle.stroke
@@ -826,78 +834,10 @@ class _LaneDetectionPainter extends CustomPainter {
   bool shouldRepaint(covariant _LaneDetectionPainter oldDelegate) =>
       oldDelegate.phase != phase ||
       oldDelegate.offsetMeters != offsetMeters ||
-      oldDelegate.driftState != driftState ||
+      oldDelegate.warningLevel != warningLevel ||
+      oldDelegate.driftDirection != driftDirection ||
       oldDelegate.accentColor != accentColor ||
       oldDelegate.isMonitoring != isMonitoring;
-}
-
-class _DriftStatusBanner extends StatelessWidget {
-  const _DriftStatusBanner({
-    required this.driftState,
-    required this.accentColor,
-    required this.offsetMeters,
-    required this.isDrifting,
-  });
-
-  final LaneDriftState driftState;
-  final Color accentColor;
-  final double offsetMeters;
-  final bool isDrifting;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: isDrifting ? 0.16 : 0.12),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: accentColor.withValues(alpha: isDrifting ? 0.65 : 0.35),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isDrifting
-                ? Icons.warning_amber_rounded
-                : Icons.check_circle_outline_rounded,
-            color: accentColor,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  driftState.alertTitle,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  driftState.guidanceCue,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            '${offsetMeters >= 0 ? '+' : ''}${offsetMeters.toStringAsFixed(2)} m',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: accentColor,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _LaneAlignmentMeter extends StatelessWidget {
@@ -916,7 +856,6 @@ class _LaneAlignmentMeter extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    // Map [-0.6, +0.6] meters onto [0.0, 1.0].
     final normalized = ((offsetMeters + 0.6) / 1.2).clamp(0.0, 1.0);
     final safeHalfFraction = (thresholdMeters / 1.2).clamp(0.08, 0.45);
 
@@ -1055,7 +994,7 @@ class _TogglePill extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         decoration: BoxDecoration(
           color: enabled
               ? colors.primary.withValues(alpha: 0.14)
@@ -1072,15 +1011,15 @@ class _TogglePill extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 17,
+              size: 16,
               color: enabled ? colors.primary : colors.onSurfaceVariant,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Flexible(
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
+                style: theme.textTheme.labelSmall?.copyWith(
                   color: enabled ? colors.primary : colors.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1094,9 +1033,13 @@ class _TogglePill extends StatelessWidget {
 }
 
 class _SessionLogCard extends StatelessWidget {
-  const _SessionLogCard({required this.events});
+  const _SessionLogCard({
+    required this.events,
+    this.onClear,
+  });
 
-  final List<_DriftEvent> events;
+  final List<TriggeredLaneAlert> events;
+  final VoidCallback? onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -1116,16 +1059,32 @@ class _SessionLogCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Session Drift Log',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Session Alert Log',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (onClear != null)
+                TextButton(
+                  onPressed: onClear,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                  ),
+                  child: const Text('Clear'),
+                ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           if (events.isEmpty)
             Text(
-              'No lane drift events recorded in this session yet.',
+              'No lane departure warnings recorded in this session yet.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -1140,25 +1099,23 @@ class _SessionLogCard extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    events[i].direction == LaneDriftState.driftLeft
+                    events[i].direction == LaneDriftDirection.left
                         ? Icons.arrow_back_rounded
                         : Icons.arrow_forward_rounded,
                     size: 16,
-                    color: events[i].direction == LaneDriftState.driftLeft
-                        ? const Color(0xFFEF4444)
-                        : const Color(0xFFF59E0B),
+                    color: const Color(0xFFEF4444),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      events[i].direction.alertTitle,
+                      events[i].headline,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                   Text(
-                    '${events[i].offsetMeters.toStringAsFixed(2)}m • ${events[i].timestamp}',
+                    '${events[i].offsetMeters.toStringAsFixed(2)}m • ${events[i].formattedTime}',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),

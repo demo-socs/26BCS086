@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'models/dashboard_summary.dart';
 import 'models/driver_profile.dart';
 import 'models/vehicle_info.dart';
 import 'screens/driver_profile_screen.dart';
@@ -9,6 +10,7 @@ import 'screens/register_screen.dart';
 import 'screens/safety_dashboard_screen.dart';
 import 'screens/vehicle_info_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'services/lane_alert_system.dart';
 import 'theme/app_theme.dart';
 
 enum _AppStage { welcome, login, register, home }
@@ -21,10 +23,17 @@ class LanelessApp extends StatefulWidget {
 }
 
 class _LanelessAppState extends State<LanelessApp> {
+  final LaneAlertSystem _alertSystem = LaneAlertSystem();
   _AppStage _stage = _AppStage.welcome;
   int _selectedTabIndex = 0;
   DriverProfile? _profile;
   VehicleInfo? _vehicle;
+
+  @override
+  void dispose() {
+    _alertSystem.dispose();
+    super.dispose();
+  }
 
   void _openLogin() {
     setState(() => _stage = _AppStage.login);
@@ -107,6 +116,7 @@ class _LanelessAppState extends State<LanelessApp> {
               VehicleInfo.sample(ownerName: _profile?.fullName),
           onProfileUpdated: _updateProfile,
           onVehicleUpdated: _updateVehicle,
+          alertSystem: _alertSystem,
           onSignOut: _openLogin,
         ),
     };
@@ -132,6 +142,7 @@ class _LanelessHomeShell extends StatelessWidget {
     required this.onTabSelected,
     required this.profile,
     required this.vehicle,
+    required this.alertSystem,
     required this.onProfileUpdated,
     required this.onVehicleUpdated,
     required this.onSignOut,
@@ -141,6 +152,7 @@ class _LanelessHomeShell extends StatelessWidget {
   final ValueChanged<int> onTabSelected;
   final DriverProfile profile;
   final VehicleInfo vehicle;
+  final LaneAlertSystem alertSystem;
   final ValueChanged<DriverProfile> onProfileUpdated;
   final ValueChanged<VehicleInfo> onVehicleUpdated;
   final VoidCallback onSignOut;
@@ -148,31 +160,52 @@ class _LanelessHomeShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: selectedIndex,
-        children: [
-          SafetyDashboardScreen(
-            profile: profile,
-            vehicle: vehicle,
-            onSignOut: onSignOut,
-            onOpenCamera: () => onTabSelected(1),
-            onOpenProfile: () => onTabSelected(2),
-            onOpenVehicle: () => onTabSelected(3),
-          ),
-          LaneCameraScreen(
-            isActive: selectedIndex == 1,
-          ),
-          DriverProfileScreen(
-            profile: profile,
-            onSignOut: onSignOut,
-            onProfileUpdated: onProfileUpdated,
-          ),
-          VehicleInfoScreen(
-            vehicle: vehicle,
-            onSignOut: onSignOut,
-            onVehicleUpdated: onVehicleUpdated,
-          ),
-        ],
+      body: AnimatedBuilder(
+        animation: alertSystem,
+        builder: (context, _) {
+          final liveAlerts = alertSystem.history
+              .where((item) => !item.isTest)
+              .take(3)
+              .map(
+                (item) => SafetyAlert(
+                  id: item.id,
+                  title: item.headline,
+                  location: 'Live Lane Monitor',
+                  timeAgo: item.formattedTime,
+                  severity: AlertSeverity.warning,
+                ),
+              )
+              .toList();
+
+          return IndexedStack(
+            index: selectedIndex,
+            children: [
+              SafetyDashboardScreen(
+                profile: profile,
+                vehicle: vehicle,
+                liveAlerts: liveAlerts,
+                onSignOut: onSignOut,
+                onOpenCamera: () => onTabSelected(1),
+                onOpenProfile: () => onTabSelected(2),
+                onOpenVehicle: () => onTabSelected(3),
+              ),
+              LaneCameraScreen(
+                isActive: selectedIndex == 1,
+                alertSystem: alertSystem,
+              ),
+              DriverProfileScreen(
+                profile: profile,
+                onSignOut: onSignOut,
+                onProfileUpdated: onProfileUpdated,
+              ),
+              VehicleInfoScreen(
+                vehicle: vehicle,
+                onSignOut: onSignOut,
+                onVehicleUpdated: onVehicleUpdated,
+              ),
+            ],
+          );
+        },
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,

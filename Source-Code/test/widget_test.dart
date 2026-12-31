@@ -169,23 +169,33 @@ void main() {
     await tester.tap(find.text('Drift Left'));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('DRIFT LEFT'), findsOneWidget);
-    expect(find.text('Left lane drift detected'), findsWidgets);
+    expect(find.text('ALERT LEFT'), findsOneWidget);
+    expect(find.text('LANE DEPARTURE WARNING'), findsOneWidget);
+
+    // Dismissing the active banner clears it temporarily.
+    await tester.ensureVisible(find.text('Dismiss'));
+    await tester.tap(find.text('Dismiss'));
+    await tester.pump(const Duration(milliseconds: 200));
 
     // Switch to Drift Right mode and verify right drift warning.
     await tester.ensureVisible(find.text('Drift Right'));
     await tester.tap(find.text('Drift Right'));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('DRIFT RIGHT'), findsOneWidget);
-    expect(find.text('Right lane drift detected'), findsWidgets);
+    expect(find.text('ALERT RIGHT'), findsOneWidget);
+    expect(find.text('LANE DEPARTURE WARNING'), findsOneWidget);
 
     // Pause detection and verify status updates.
-    await tester.ensureVisible(find.text('Pause Detection'));
-    await tester.tap(find.text('Pause Detection'));
+    await tester.ensureVisible(find.text('Pause'));
+    await tester.tap(find.text('Pause'));
     await tester.pumpAndSettle();
 
     expect(find.text('PAUSED'), findsOneWidget);
-    expect(find.text('Resume Detection'), findsOneWidget);
+    expect(find.text('Resume'), findsOneWidget);
+
+    // Returning to Dashboard shows the live drift alert in Recent Alerts.
+    await tester.tap(find.text('Dashboard'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Live Lane Monitor'), findsWidgets);
   });
 }

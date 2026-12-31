@@ -14,6 +14,7 @@ class SafetyDashboardScreen extends StatefulWidget {
     super.key,
     required this.profile,
     required this.vehicle,
+    this.liveAlerts = const [],
     required this.onSignOut,
     this.onOpenCamera,
     this.onOpenProfile,
@@ -22,6 +23,7 @@ class SafetyDashboardScreen extends StatefulWidget {
 
   final DriverProfile profile;
   final VehicleInfo vehicle;
+  final List<SafetyAlert> liveAlerts;
   final VoidCallback onSignOut;
   final VoidCallback? onOpenCamera;
   final VoidCallback? onOpenProfile;
@@ -35,6 +37,7 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
   DrivingStatus _status = DrivingStatus.standby;
   late DashboardSummary _summary;
   late List<SafetyAlert> _alerts;
+  final Set<String> _readLiveAlertIds = {};
 
   @override
   void initState() {
@@ -43,7 +46,21 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
     _alerts = List<SafetyAlert>.from(_summary.alerts);
   }
 
-  int get _unreadCount => _alerts.where((alert) => !alert.isRead).length;
+  int get _unreadCount =>
+      _combinedAlerts.where((alert) => !alert.isRead).length;
+
+  List<SafetyAlert> get _combinedAlerts {
+    final existingIds = _alerts.map((a) => a.id).toSet();
+    final fresh = widget.liveAlerts
+        .where((alert) => !existingIds.contains(alert.id))
+        .map(
+          (alert) => _readLiveAlertIds.contains(alert.id)
+              ? alert.copyWith(isRead: true)
+              : alert,
+        )
+        .toList();
+    return [...fresh, ..._alerts];
+  }
 
   String get _firstName {
     final trimmed = widget.profile.fullName.trim();
@@ -57,6 +74,7 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
 
   void _markAlertRead(String id) {
     setState(() {
+      _readLiveAlertIds.add(id);
       _alerts = _alerts
           .map((alert) => alert.id == id ? alert.copyWith(isRead: true) : alert)
           .toList();
@@ -65,6 +83,7 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
 
   void _markAllRead() {
     setState(() {
+      _readLiveAlertIds.addAll(widget.liveAlerts.map((a) => a.id));
       _alerts = _alerts.map((alert) => alert.copyWith(isRead: true)).toList();
     });
   }
@@ -248,7 +267,7 @@ class _SafetyDashboardScreenState extends State<SafetyDashboardScreen> {
                       ),
                       const SizedBox(height: 8),
                       _RecentAlertsCard(
-                        alerts: _alerts,
+                        alerts: _combinedAlerts,
                         onAlertTap: _markAlertRead,
                       ),
                       const SizedBox(height: 22),
