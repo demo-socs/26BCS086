@@ -1,48 +1,132 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/calculator_screen.dart';
-import 'screens/dashboard_screen.dart';
-import 'screens/guide_screen.dart';
-import 'screens/history_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/welcome_screen.dart';
 import 'theme/app_theme.dart';
+import 'widgets/laneless_logo.dart';
 
-class RainWaterApp extends StatefulWidget {
-  const RainWaterApp({super.key});
+enum _AppStage { welcome, login, ready }
+
+class LanelessApp extends StatefulWidget {
+  const LanelessApp({super.key});
 
   @override
-  State<RainWaterApp> createState() => _RainWaterAppState();
+  State<LanelessApp> createState() => _LanelessAppState();
 }
 
-class _RainWaterAppState extends State<RainWaterApp> {
-  final ThemeMode _themeMode = ThemeMode.system;
-  int _selectedIndex = 0;
+class _LanelessAppState extends State<LanelessApp> {
+  _AppStage _stage = _AppStage.welcome;
+  String? _userLabel;
+
+  void _openLogin() {
+    setState(() => _stage = _AppStage.login);
+  }
+
+  void _openWelcome() {
+    setState(() {
+      _stage = _AppStage.welcome;
+      _userLabel = null;
+    });
+  }
+
+  void _completeLogin(String userLabel) {
+    setState(() {
+      _userLabel = userLabel;
+      _stage = _AppStage.ready;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final destinations = <Widget>[
-      DashboardScreen(onCalculate: () => setState(() => _selectedIndex = 1)),
-      const CalculatorScreen(),
-      const HistoryScreen(),
-      const GuideScreen(),
-    ];
+    final Widget screen = switch (_stage) {
+      _AppStage.welcome => WelcomeScreen(
+          key: const ValueKey('welcome'),
+          onGetStarted: _openLogin,
+        ),
+      _AppStage.login => LoginScreen(
+          key: const ValueKey('login'),
+          onBack: _openWelcome,
+          onLoginSuccess: _completeLogin,
+        ),
+      _AppStage.ready => _GettingStartedReadyScreen(
+          key: const ValueKey('ready'),
+          userLabel: _userLabel ?? 'Driver',
+          onSignOut: _openLogin,
+        ),
+    };
 
     return MaterialApp(
-      title: 'RainWater Calculator',
+      title: 'Laneless',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: _themeMode,
-      home: Scaffold(
-        body: IndexedStack(index: _selectedIndex, children: destinations),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.calculate_outlined), selectedIcon: Icon(Icons.calculate), label: 'Calculate'),
-            NavigationDestination(icon: Icon(Icons.history_outlined), selectedIcon: Icon(Icons.history), label: 'History'),
-            NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Guide'),
-          ],
+      themeMode: ThemeMode.system,
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 350),
+        child: screen,
+      ),
+    );
+  }
+}
+
+class _GettingStartedReadyScreen extends StatelessWidget {
+  const _GettingStartedReadyScreen({
+    super.key,
+    required this.userLabel,
+    required this.onSignOut,
+  });
+
+  final String userLabel;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: const Text(
+          'Laneless',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: onSignOut,
+            icon: const Icon(Icons.logout_rounded, size: 18),
+            label: const Text('Sign out'),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const LanelessLogo(size: 72),
+                const SizedBox(height: 20),
+                Text(
+                  'Welcome, $userLabel',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Safety assistant dashboard goes here.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
